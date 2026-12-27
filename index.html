@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checkout Fix prototype</title>
+<meta name="claude:search" content="Clickable prototype of a checkout repair assistant for a small online store, using sample data. Review a payment failure, edit a proposed change, run a simulated test and keep or roll back.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#eef2f6;--card:#fff;--ink:#14213d;--mute:#56647c;--line:#cdd6e2;--act:#1f5eff;--bad:#c2352b;--good:#13795b}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1726;--card:#18233a;--ink:#e8eefb;--mute:#a3b0c9;--line:#31405e;--act:#7aa0ff;--bad:#ff8a80;--good:#5fd3aa}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1726;--card:#18233a;--ink:#e8eefb;--mute:#a3b0c9;--line:#31405e;--act:#7aa0ff;--bad:#ff8a80;--good:#5fd3aa}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:24px 16px}
+h1{font-size:1.7rem;line-height:1.2;margin:.2em 0 .5em}h2{font-size:1.05rem;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.small{color:var(--mute);font-size:.85rem}.bad{color:var(--bad)}.good{color:var(--good)}
+.bar{height:14px;border-radius:4px;background:var(--act);margin:2px 0 10px}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--act);background:var(--act);color:var(--card);cursor:pointer;margin:6px 6px 0 0}
+button.alt{background:transparent;color:var(--act)}
+li{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0}
+ol{list-style:none;padding:0;margin:0}li button{margin:0;padding:2px 10px}
+
+main{max-width:1120px;padding:16px 24px}h1{font-size:1.55rem;margin:.1em 0 .3em}section{padding:12px 16px;margin:10px 0;box-shadow:0 4px 14px rgba(20,33,61,.07)}p{margin:.4em 0}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;background:#14213d;color:#fff;border-radius:14px;padding:10px 18px}.top b{font-size:1.2rem}.top span{color:#c9d8ff;font-size:.85rem}
+nav button{padding:6px 14px}.steps{display:flex;gap:6px;margin:6px 0}.steps i{flex:1;font-style:normal;font-size:.8rem;border-top:5px solid var(--line);color:var(--mute)}.steps i.on{border-color:var(--act);color:var(--ink);font-weight:700}
+.g{display:grid;grid-template-columns:1fr 300px;gap:24px;align-items:start}@media(max-width:760px){.g{grid-template-columns:1fr}}
+.tiles,.lanes{display:flex;gap:10px;margin:8px 0}.tiles div{flex:1;background:var(--card);border:1px solid var(--line);border-top:5px solid var(--act);border-radius:12px;padding:8px 12px}.tiles b{display:block;font-size:1.6rem}
+.lanes b{flex:1;border-radius:10px;padding:10px;color:#fff;background:#13795b;text-align:center}.lanes b.j{background:#c2352b}
+.phone{border:9px solid #14213d;border-radius:36px;background:var(--card);padding:16px;margin-top:8px;min-height:420px}.phone .amt{font-size:1.9rem;font-weight:700;margin:0 0 8px}
+.m{border:2px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;font-weight:600}.m.j{border-color:var(--bad);color:var(--bad)}.m.f{border-color:var(--good);color:var(--good)}
+</style></head><body><main id="app" aria-live="polite"></main>
+<script>
+// One flow, driven by data: a new problem is a new entry here, not a new screen.
+const C=[
+{tab:"UPI jam",h:"UPI is jammed for Bank A mobile shoppers",bad:"UPI",fix:["Cards","UPI","Netbanking"],w:1200,u:86,n:74,t:81,why:"UPI timeouts for 24 hours. Desktop and other banks are steady. No store changes.",net:"Other stores see this too, so it is likely bank-side."},
+{tab:"Card OTP",h:"Card payments are stalling at the OTP step for Bank B",bad:"Cards",fix:["UPI","Cards","Netbanking"],w:800,u:83,n:74,t:80,why:"Shoppers drop off at OTP. UPI and netbanking are steady. No store changes.",net:"Other stores see this too, so it is likely bank-side."},
+{tab:"Short outage",h:"Netbanking dipped for 20 minutes",bad:"Netbanking",act:"Wait and watch",say:"It is already recovering, so changing checkout would not help. You will be alerted if it returns or lasts over an hour.",why:"A sudden dip that is already recovering.",net:"Other stores saw the same dip."},
+{tab:"Your store only",h:"Android app payments fell across all methods",bad:"All methods",act:"Check your last app update",say:"Reordering payment methods will not help. Compare the failures with your latest release, and undo it if they started together.",why:"The drop began after an app update. Web checkout is steady.",net:"Other stores do not see this, so the cause is likely in your app."}];
+let i=0,step="signal",order=[],share=50;
+const $=document.getElementById("app"),M=["UPI","Cards","Netbanking"];
+const sec=h=>"<section>"+h+"</section>";
+const btn=(t,a,c="")=>`<button class="${c}" onclick="${a}">${t}</button>`;
+const bar=(l,v)=>`<div>${l}: <b>${v}%</b></div><div class="bar" style="width:${v}%"></div>`;
+const rs=x=>"\u20b9"+Math.round(x).toLocaleString("en-IN");
+function pick(k){i=k;share=50;order=(C[k].fix||[]).slice();go("signal")}
+function go(s){step=s;render();scrollTo(0,0)}
+function up(k){[order[k-1],order[k]]=[order[k],order[k-1]];render()}
+function phone(){const c=C[i],fixed=["fix","live","result","kept"].includes(step),list=fixed?order:M;
+return '<aside><p class="small">What the shopper sees '+(fixed?"with the detour":"now")+'</p><div class="phone"><p class="small">Leaf &amp; Loom checkout</p><p class="amt">\u20b9900</p>'+list.map((m,k)=>{const j=m===c.bad||c.bad==="All methods";return `<div class="m ${j?"j":fixed&&!k?"f":""}">${m}${j?(i===2?" \u00b7 recovering":" \u00b7 failing"):fixed&&!k?" \u00b7 shown first":""}</div>`}).join("")+'</div></aside>'}
+function render(){
+const c=C[i];
+let h='<p class="small">Leaf & Loom, a sample store. All data and results are simulated.</p><nav>'+C.map((x,k)=>btn(x.tab,`pick(${k})`,k===i?"":"alt")).join("")+'</nav>';
+if(step==="signal"){h+=`<h1>${c.h}</h1>`;
+if(c.fix)h+=`<div class="tiles"><div><b>${rs(c.w*(c.u-c.n)/100*900)}</b>at risk each week</div><div><b class="bad">${c.u}% \u2192 ${c.n}%</b>completed payments</div><div><b>${c.w.toLocaleString("en-IN")}</b>shoppers a week</div></div>`;
+h+='<div class="lanes">'+M.map(m=>{const j=m===c.bad||c.bad==="All methods";return `<b class="${j?"j":""}">${m} \u00b7 ${j?(i===2?"recovering":"jammed"):"clear"}</b>`}).join("")+'</div>'+sec(`<h2>Why</h2><p>${c.why}</p><p>${c.net}</p><p class="small">Cross-store comparison is proposed and simulated. The cause is likely, not confirmed. Order value assumed \u20b9900.</p>`);
+h+=c.fix?btn("See the suggested detour","go('fix')"):sec(`<h2>Suggested: ${c.act}</h2><p>${c.say}</p>`)}
+if(step==="fix")h+=`<h1>Suggested detour: show ${c.fix[0]==="UPI"?"UPI":"cards"} first</h1>`+sec('<h2>Order this group will see (you can change it)</h2><ol>'+order.map((m,k)=>`<li>${k+1}. ${m}${k?`<button class="alt" aria-label="Move ${m} up" onclick="up(${k})">Move up</button>`:""}</li>`).join("")+`</ol><p class="small">Nothing is hidden. The detour ends when the jam clears.</p><label>Shoppers in the test: <b>${share}%</b><br><input type="range" min="10" max="50" step="10" value="${share}" onchange="share=+this.value;render()"></label>`)+(order[0]===c.bad?`<p class="bad">${c.bad} is jammed and still first. Move another method up.</p>`:btn("Approve test","go('live')"))+btn("Reject","go('rejected')","alt");
+if(step==="live")h+='<h1>Test is running</h1>'+sec(`<p>${share}% of the group sees <b>${order.join(", ")}</b>. The rest see the current checkout.</p><p class="small">After 100 shoppers in each group, it stops if the new order is 3 or more points behind.</p>`)+btn("Show sample result after 7 days","go('result')")+btn("Stop now","go('stopped')","alt");
+if(step==="result")h+='<h1 class="good">The detour did better in this sample</h1>'+sec('<h2>Completed payments</h2>'+bar(`Current checkout (${c.w*(100-share)/100} shoppers)`,c.n)+bar(`New order (${c.w*share/100} shoppers)`,c.t)+`<p>${c.t-c.n} points higher, about ${rs(c.w*(c.t-c.n)/100*900)} a week if it held. Scripted result: your edits do not change it.</p>`+(c.w*share/100<300?'<p class="bad">Small test group, so treat this with caution.</p>':''))+btn("Keep for 7 days","go('kept')")+btn("Roll back","go('stopped')","alt");
+if(step==="kept")h+='<h1>Detour kept for up to 7 days</h1>'+sec('<p>It ends early if the jam clears. The outcome is recorded, to inform the next suggestion for this kind of problem.</p>')+btn("Roll back","go('stopped')","alt");
+if(step==="rejected"||step==="stopped")h+='<h1>Original checkout is showing</h1>'+sec('<p>No change is active. The group stays under watch.</p>')+btn("Back to the problem","go('signal')");
+const body=h.slice(h.indexOf("</nav>")+6),at={signal:0,fix:1,live:2}[step]??3;
+$.innerHTML='<div class="top"><div><b>Checkout Fix</b> <span>Live traffic for checkout</span></div><span>Leaf &amp; Loom sample store \u00b7 all data simulated</span></div><nav>'+C.map((x,k)=>btn(x.tab,`pick(${k})`,k===i?"":"alt")).join("")+'</nav><div class="steps">'+["Detect","Review","Test","Decide"].map((t,k)=>`<i class="${k<=at?"on":""}">${t}</i>`).join("")+'</div><div class="g"><div>'+body+'</div>'+phone()+'</div>'}
+pick(0);
+</script></body></html>
